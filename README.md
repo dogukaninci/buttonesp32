@@ -61,7 +61,6 @@ kartta `secrets.h`, telefonda tarayıcının kendi hafızası.
    - Deployment oluştur (bölge: Frankfurt). *Overview*: adresi kopyala (ör. `xxxx.ala.eu-central-1.emqxsl.com`).
      Portlar: **8883** (kart, mqtts), **8084** (web sayfası, wss).
    - *Access Control → Authentication*: bir kullanıcı adı + şifre ekle.
-   - HiveMQ Cloud Serverless da olur (portlar 8883 / 8884).
 2. Arduino IDE → Library Manager → **PubSubClient** (Nick O'Leary) kur.
 3. `secrets.h` içine ekle:
    ```cpp
