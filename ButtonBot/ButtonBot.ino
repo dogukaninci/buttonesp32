@@ -10,7 +10,7 @@
  *  - Açılışta servo boşta (idle) konumuna gider
  *  - WiFi bağlanamazsa "ButtonBot-Setup" AP'si açar (şifre: buttonbot)
  *  - mDNS: http://buttonbot.local
- *  - Ev dışından kontrol: MQTT (ör. HiveMQ Cloud) + GitHub Pages'teki docs/index.html
+ *  - Ev dışından kontrol: MQTT (ör. EMQX Cloud Serverless) + GitHub Pages'teki docs/index.html
  *    Komut konusu:  buttonbot/<DEVICE_ID>/cmd    (on | off | toggle | press | press:1500 | sync)
  *    Durum konusu:  buttonbot/<DEVICE_ID>/state  (retained JSON)
  *    Çevrimiçi:     buttonbot/<DEVICE_ID>/online (retained "1"/"0")

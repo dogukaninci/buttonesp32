@@ -7,8 +7,8 @@
 
 // ---- Ev dışından kontrol (MQTT) ----
 // Kullanmak için aşağıdaki satırların başındaki // işaretlerini kaldır.
-// HiveMQ Cloud (ücretsiz): Cluster URL'i MQTT_HOST'a yaz, Access Management'ta
-// oluşturduğun kullanıcıyı MQTT_USER / MQTT_PASS'a yaz.
+// EMQX Cloud Serverless (ücretsiz): Overview'daki adresi MQTT_HOST'a yaz,
+// Access Control -> Authentication'da oluşturduğun kullanıcıyı MQTT_USER / MQTT_PASS'a yaz.
 // DEVICE_ID: web sayfasında da aynısını gireceksin.
 
 // #define MQTT_HOST "xxxxxxxx.ala.eu-central-1.emqxsl.com"
