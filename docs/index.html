@@ -121,6 +121,14 @@ function connect() {
     if (topic === base + '/online') {
       online = msg === '1';
       setConn(online ? 'ok' : 'err', online ? 'Cihaz çevrimiçi' : 'Cihaz çevrimdışı');
+      if (online && pendingCmd) {
+        const label = { on: 'AÇ', off: 'KAPAT', toggle: 'TOGGLE', press: 'BAS' }[pendingCmd];
+        client.publish(base + '/cmd', pendingCmd, { qos: 1 });
+        pendingCmd = null;
+        // Sayfa yenilenirse komut tekrar gitmesin
+        history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(hashDev));
+        setConn('ok', label + ' gönderildi ✓');
+      }
     } else if (topic === base + '/state') {
       try { render(JSON.parse(msg)); } catch (e) {}
     }
@@ -148,8 +156,15 @@ $('saveBtn').addEventListener('click', () => {
 });
 
 // Link ile giriş: https://.../buttonesp32/#<DEVICE_ID>
+// Tek dokunuş kısayolu: #<DEVICE_ID>&do=on | off | toggle | press
 // "#" sonrası sunucuya gönderilmez. Ayar ve kayıt gerekmez.
-const hashDev = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+const hashParts = decodeURIComponent(location.hash.replace(/^#/, '')).split('&');
+const hashDev = (hashParts[0] || '').trim();
+let pendingCmd = null;
+hashParts.slice(1).forEach(p => {
+  const m = p.match(/^do=(on|off|toggle|press)$/);
+  if (m) pendingCmd = m[1];
+});
 if (hashDev) {
   save({ host: 'broker.hivemq.com', port: 8884, user: '', pass: '', dev: hashDev });
   $('connForm').style.display = 'none';
