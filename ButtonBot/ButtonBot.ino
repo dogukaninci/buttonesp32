@@ -1,29 +1,42 @@
 /*
- * ButtonBot - ESP32 + SG90 servo, web üzerinden buton basma / aç-kapa
+ * ButtonBot - ESP8266 (NodeMCU/D1 Mini) veya ESP32 + SG90 servo, web üzerinden buton basma / aç-kapa
  * Model: https://makerworld.com/models/451683 (ButtonBot by Rexstuff)
  *
  * Özellikler
  *  - Web arayüzü: AÇ / KAPAT / TOGGLE / BAS butonları, durum göstergesi
  *  - REST API: /api/press /api/on /api/off /api/toggle /api/state /api/config
- *  - Ayarlar (boşta açısı, basma açısı, basılı tutma süresi) web'den değiştirilir, NVS'e kaydedilir
+ *  - Ayarlar (boşta açısı, basma açısı, basılı tutma süresi) web'den değiştirilir, EEPROM'a kaydedilir
  *  - Servo hareketten sonra detach edilir: titreme ve boşta akım çekmesi olmaz
  *  - Açılışta servo boşta (idle) konumuna gider
  *  - WiFi bağlanamazsa "ButtonBot-Setup" AP'si açar (şifre: buttonbot)
  *  - mDNS: http://buttonbot.local
  *
- * Bağlantı: Servo kırmızı -> 5V, kahverengi -> GND, turuncu -> SERVO_PIN
+ * Bağlantı (NodeMCU): Servo kırmızı -> Vin, kahverengi -> GND, turuncu -> D1
  */
 
-#include <WiFi.h>
-#include <WebServer.h>
-#include <ESPmDNS.h>
-#include <Preferences.h>
-#include <ESP32Servo.h>
+#if defined(ESP8266)
+  #include <ESP8266WiFi.h>
+  #include <ESP8266WebServer.h>
+  #include <ESP8266mDNS.h>
+  #include <Servo.h>
+  typedef ESP8266WebServer WebServerT;
+#else
+  #include <WiFi.h>
+  #include <WebServer.h>
+  #include <ESPmDNS.h>
+  #include <ESP32Servo.h>
+  typedef WebServer WebServerT;
+#endif
+#include <EEPROM.h>
 
 #include "secrets.h"   // WIFI_SSID, WIFI_PASS  (secrets.example.h'yi secrets.h olarak kopyala)
 
 // ---------- Donanım ----------
-#define SERVO_PIN 18          // D1 Mini ESP32 kullanıyorsan "D1" = GPIO22
+#if defined(ESP8266)
+  #define SERVO_PIN D1        // NodeMCU / D1 Mini (ESP8266): D1 = GPIO5
+#else
+  #define SERVO_PIN 18        // ESP32 DevKit: GPIO18
+#endif
 #define SERVO_MIN_US 500      // SG90 için tipik
 #define SERVO_MAX_US 2400
 
@@ -36,8 +49,7 @@ struct Config {
 };
 
 Config cfg;
-Preferences prefs;
-WebServer server(80);
+WebServerT server(80);
 Servo servo;
 
 // Fiziksel buton toggle tipi olduğu için durum yazılımda tutulur
@@ -97,31 +109,32 @@ void updatePress() {
   }
 }
 
-// ---------- Ayarlar (NVS) ----------
+// ---------- Ayarlar (EEPROM) ----------
+struct Stored {
+  uint32_t magic;
+  Config cfg;
+  bool state;
+};
+const uint32_t MAGIC = 0xB077B077;
+
 void loadConfig() {
-  prefs.begin("buttonbot", true);
-  cfg.restAngle  = prefs.getInt("rest",  cfg.restAngle);
-  cfg.pressAngle = prefs.getInt("press", cfg.pressAngle);
-  cfg.holdMs     = prefs.getInt("hold",  cfg.holdMs);
-  cfg.moveMs     = prefs.getInt("move",  cfg.moveMs);
-  switchState    = prefs.getBool("state", false);
-  prefs.end();
+  EEPROM.begin(sizeof(Stored));
+  Stored st;
+  EEPROM.get(0, st);
+  if (st.magic == MAGIC) {
+    cfg = st.cfg;
+    switchState = st.state;
+  }
 }
 
-void saveConfig() {
-  prefs.begin("buttonbot", false);
-  prefs.putInt("rest",  cfg.restAngle);
-  prefs.putInt("press", cfg.pressAngle);
-  prefs.putInt("hold",  cfg.holdMs);
-  prefs.putInt("move",  cfg.moveMs);
-  prefs.end();
+void persist() {
+  Stored st{MAGIC, cfg, switchState};
+  EEPROM.put(0, st);
+  EEPROM.commit();
 }
 
-void saveState() {
-  prefs.begin("buttonbot", false);
-  prefs.putBool("state", switchState);
-  prefs.end();
-}
+void saveConfig() { persist(); }
+void saveState()  { persist(); }
 
 // ---------- JSON yardımcıları ----------
 String stateJson() {
@@ -267,7 +280,11 @@ void setupRoutes() {
 // ---------- WiFi ----------
 void setupWiFi() {
   WiFi.mode(WIFI_STA);
+#if defined(ESP8266)
+  WiFi.hostname("buttonbot");
+#else
   WiFi.setHostname("buttonbot");
+#endif
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.print("WiFi'ye bağlanılıyor");
   unsigned long t0 = millis();
@@ -292,8 +309,10 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
+#if !defined(ESP8266)
   ESP32PWM::allocateTimer(0);
   servo.setPeriodHertz(50);
+#endif
 
   loadConfig();
 
@@ -310,6 +329,9 @@ void setup() {
 void loop() {
   server.handleClient();
   updatePress();
+#if defined(ESP8266)
+  MDNS.update();
+#endif
 
   // STA modunda bağlantı koparsa yeniden dene
   static unsigned long lastCheck = 0;
