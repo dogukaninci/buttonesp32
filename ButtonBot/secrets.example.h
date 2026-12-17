@@ -11,7 +11,7 @@
 // oluşturduğun kullanıcıyı MQTT_USER / MQTT_PASS'a yaz.
 // DEVICE_ID: web sayfasında da aynısını gireceksin.
 
-// #define MQTT_HOST "xxxxxxxx.s1.eu.hivemq.cloud"
+// #define MQTT_HOST "xxxxxxxx.ala.eu-central-1.emqxsl.com"
 // #define MQTT_PORT 8883
 // #define MQTT_USER "buttonbot"
 // #define MQTT_PASS "MQTT_Sifren"

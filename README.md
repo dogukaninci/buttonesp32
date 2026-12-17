@@ -57,13 +57,15 @@ Kart, bulut bir MQTT sunucusuna bağlanır. `docs/index.html` sayfası (GitHub P
 tarayıcıdan bağlanıp komut gönderir. Böylece mobil veriyle de çalışır. Şifreler repoya girmez:
 kartta `secrets.h`, telefonda tarayıcının kendi hafızası.
 
-1. **HiveMQ Cloud** (ücretsiz Serverless plan) hesabı aç, bir cluster oluştur.
-   - *Overview*: Cluster URL'ini kopyala (ör. `abc123.s1.eu.hivemq.cloud`).
-   - *Access Management*: bir kullanıcı adı + şifre oluştur, yetkisi "Publish and Subscribe" olsun.
+1. **EMQX Cloud Serverless** (ücretsiz, kredi kartı gerekmez): emqx.com → Cloud → Serverless → **Start for free**.
+   - Deployment oluştur (bölge: Frankfurt). *Overview*: adresi kopyala (ör. `xxxx.ala.eu-central-1.emqxsl.com`).
+     Portlar: **8883** (kart, mqtts), **8084** (web sayfası, wss).
+   - *Access Control → Authentication*: bir kullanıcı adı + şifre ekle.
+   - HiveMQ Cloud Serverless da olur (portlar 8883 / 8884).
 2. Arduino IDE → Library Manager → **PubSubClient** (Nick O'Leary) kur.
 3. `secrets.h` içine ekle:
    ```cpp
-   #define MQTT_HOST "abc123.s1.eu.hivemq.cloud"
+   #define MQTT_HOST "xxxx.ala.eu-central-1.emqxsl.com"
    #define MQTT_PORT 8883
    #define MQTT_USER "kullanici"
    #define MQTT_PASS "sifre"
@@ -74,7 +76,7 @@ kartta `secrets.h`, telefonda tarayıcının kendi hafızası.
    Branch **main**, klasör **/docs** → Save. Bir iki dakika sonra sayfa
    `https://dogukaninci.github.io/buttonesp32/` adresinde açılır.
    (Ücretsiz hesapta Pages için repo public olmalı. Repoda şifre yok, public yapmak güvenli.)
-5. Sayfada **Bağlantı ayarları**'nı aç: cluster URL, kullanıcı, şifre ve `DEVICE_ID`'yi gir → **Kaydet ve bağlan**.
+5. Sayfada **Bağlantı ayarları**'nı aç: adres, port (EMQX 8084), kullanıcı, şifre ve `DEVICE_ID`'yi gir → **Kaydet ve bağlan**.
    "Cihaz çevrimiçi" yazınca butonlar çalışır. Telefonda **Ana ekrana ekle** ile uygulama gibi kullanabilirsin.
 
 MQTT konuları: `buttonbot/<DEVICE_ID>/cmd` (on, off, toggle, press, press:1500, sync),

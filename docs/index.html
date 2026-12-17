@@ -40,8 +40,10 @@
 
 <details id="settings">
   <summary>Bağlantı ayarları</summary>
-  <label for="host">MQTT sunucusu (HiveMQ Cloud cluster URL)</label>
-  <input id="host" placeholder="xxxxxxxx.s1.eu.hivemq.cloud" autocomplete="off">
+  <label for="host">MQTT sunucusu (adres)</label>
+  <input id="host" placeholder="xxxxxxxx.ala.eu-central-1.emqxsl.com" autocomplete="off">
+  <label for="port">WebSocket TLS portu (EMQX: 8084, HiveMQ: 8884)</label>
+  <input id="port" type="number" placeholder="8084" autocomplete="off">
   <label for="user">Kullanıcı adı</label>
   <input id="user" autocomplete="username">
   <label for="pass">Şifre</label>
@@ -53,7 +55,7 @@
   <br><br>
   <button class="b-pr" data-cmd="sync">Durumu düzelt (basmadan ters çevir)</button>
   <div class="small">Bilgiler sadece bu tarayıcıda saklanır, hiçbir yere gönderilmez.
-  Bağlantı TLS ile şifrelidir (wss, port 8884).</div>
+  Bağlantı TLS ile şifrelidir (wss).</div>
 </details>
 
 <div class="small" id="info"></div>
@@ -87,7 +89,7 @@ function render(j) {
 
 function connect() {
   const s = load();
-  if (!s.host || !s.user || !s.pass || !s.dev) {
+  if (!s.host || !s.port || !s.user || !s.pass || !s.dev) {
     setConn('err', 'Bağlantı ayarlarını gir');
     $('settings').open = true;
     setButtons(false);
@@ -98,7 +100,7 @@ function connect() {
   setConn('', 'Bağlanıyor…');
   setButtons(false);
 
-  client = mqtt.connect('wss://' + s.host + ':8884/mqtt', {
+  client = mqtt.connect('wss://' + s.host + ':' + s.port + '/mqtt', {
     username: s.user,
     password: s.pass,
     clientId: 'buttonbot-web-' + Math.random().toString(16).slice(2, 10),
@@ -137,13 +139,14 @@ document.querySelectorAll('[data-cmd]').forEach(b => {
 
 $('saveBtn').addEventListener('click', () => {
   save({ host: $('host').value.trim().replace(/^.*:\/\//, '').replace(/[:/].*$/, ''),
+         port: parseInt($('port').value, 10) || 8084,
          user: $('user').value.trim(), pass: $('pass').value, dev: $('dev').value.trim() });
   $('settings').open = false;
   connect();
 });
 
 const s = load();
-$('host').value = s.host || ''; $('user').value = s.user || '';
+$('host').value = s.host || ''; $('port').value = s.port || 8084; $('user').value = s.user || '';
 $('pass').value = s.pass || ''; $('dev').value = s.dev || '';
 connect();
 </script>
