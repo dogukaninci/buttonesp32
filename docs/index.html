@@ -39,7 +39,8 @@
 </div>
 
 <details id="settings">
-  <summary>Bağlantı ayarları</summary>
+  <summary>Ayarlar</summary>
+  <div id="connForm">
   <label for="host">MQTT sunucusu (adres)</label>
   <input id="host" placeholder="broker.hivemq.com" autocomplete="off">
   <label for="port">WebSocket TLS portu (broker.hivemq.com: 8884, EMQX: 8084)</label>
@@ -53,8 +54,9 @@
   <br><br>
   <button class="b-tg" id="saveBtn">Kaydet ve bağlan</button>
   <br><br>
+  </div>
   <button class="b-pr" data-cmd="sync">Durumu düzelt (basmadan ters çevir)</button>
-  <div class="small">Bilgiler sadece bu tarayıcıda saklanır, hiçbir yere gönderilmez.
+  <div class="small" id="connNote">Bilgiler sadece bu tarayıcıda saklanır, hiçbir yere gönderilmez.
   Bağlantı TLS ile şifrelidir (wss).</div>
 </details>
 
@@ -144,6 +146,15 @@ $('saveBtn').addEventListener('click', () => {
   $('settings').open = false;
   connect();
 });
+
+// Link ile giriş: https://.../buttonesp32/#<DEVICE_ID>
+// "#" sonrası sunucuya gönderilmez. Ayar ve kayıt gerekmez.
+const hashDev = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+if (hashDev) {
+  save({ host: 'broker.hivemq.com', port: 8884, user: '', pass: '', dev: hashDev });
+  $('connForm').style.display = 'none';
+  $('connNote').style.display = 'none';
+}
 
 const s = load();
 $('host').value = s.host || 'broker.hivemq.com'; $('port').value = s.port || 8884; $('user').value = s.user || '';
