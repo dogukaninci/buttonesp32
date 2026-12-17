@@ -10,6 +10,11 @@
  *  - Açılışta servo boşta (idle) konumuna gider
  *  - WiFi bağlanamazsa "ButtonBot-Setup" AP'si açar (şifre: buttonbot)
  *  - mDNS: http://buttonbot.local
+ *  - Ev dışından kontrol: MQTT (ör. HiveMQ Cloud) + GitHub Pages'teki docs/index.html
+ *    Komut konusu:  buttonbot/<DEVICE_ID>/cmd    (on | off | toggle | press | press:1500 | sync)
+ *    Durum konusu:  buttonbot/<DEVICE_ID>/state  (retained JSON)
+ *    Çevrimiçi:     buttonbot/<DEVICE_ID>/online (retained "1"/"0")
+ *    secrets.h içinde MQTT_HOST tanımlı değilse MQTT kapalı kalır, sadece yerel arayüz çalışır.
  *
  * Bağlantı (NodeMCU): Servo kırmızı -> Vin, kahverengi -> GND, turuncu -> D1
  */
@@ -29,7 +34,25 @@
 #endif
 #include <EEPROM.h>
 
-#include "secrets.h"   // WIFI_SSID, WIFI_PASS  (secrets.example.h'yi secrets.h olarak kopyala)
+#include "secrets.h"   // WIFI_SSID, WIFI_PASS, MQTT_*  (secrets.example.h'yi secrets.h olarak kopyala)
+
+#if defined(MQTT_HOST)
+  #define USE_MQTT 1
+  #include <WiFiClientSecure.h>
+  #include <PubSubClient.h>    // Library Manager: "PubSubClient" (Nick O'Leary)
+  #ifndef MQTT_PORT
+    #define MQTT_PORT 8883
+  #endif
+  #ifndef DEVICE_ID
+    #define DEVICE_ID "buttonbot"
+  #endif
+  WiFiClientSecure tlsClient;
+  PubSubClient mqtt(tlsClient);
+  const String TOPIC_BASE   = String("buttonbot/") + DEVICE_ID;
+  const String TOPIC_CMD    = TOPIC_BASE + "/cmd";
+  const String TOPIC_STATE  = TOPIC_BASE + "/state";
+  const String TOPIC_ONLINE = TOPIC_BASE + "/online";
+#endif
 
 // ---------- Donanım ----------
 #if defined(ESP8266)
@@ -212,35 +235,43 @@ api('state');setInterval(()=>api('state'),3000);
 </script></body></html>
 )rawliteral";
 
+// ---------- Komutlar (web ve MQTT ortak) ----------
+void publishState();
+
+// Geçerli komut işlendiyse true döner
+bool runCommand(String cmd) {
+  cmd.trim();
+  cmd.toLowerCase();
+  if (cmd == "on") {
+    if (!switchState) { queuePress(); switchState = true; saveState(); }
+  } else if (cmd == "off") {
+    if (switchState) { queuePress(); switchState = false; saveState(); }
+  } else if (cmd == "toggle") {
+    queuePress(); switchState = !switchState; saveState();
+  } else if (cmd == "press") {
+    queuePress();
+  } else if (cmd.startsWith("press:")) {
+    // Durumu değiştirmeden uzun basma, ör. "press:1500"
+    queuePress(constrain(cmd.substring(6).toInt(), 50, 10000));
+  } else if (cmd == "sync") {
+    // Fiziksel cihaz yazılımdaki durumla uyuşmazsa: basmadan durumu ters çevir
+    switchState = !switchState; saveState();
+  } else {
+    return false;
+  }
+  publishState();
+  return true;
+}
+
 // ---------- HTTP handler'lar ----------
-void handleOn() {
-  if (!switchState) { queuePress(); switchState = true; saveState(); }
-  sendState();
-}
-
-void handleOff() {
-  if (switchState) { queuePress(); switchState = false; saveState(); }
-  sendState();
-}
-
-void handleToggle() {
-  queuePress();
-  switchState = !switchState;
-  saveState();
-  sendState();
-}
+void handleOn()     { runCommand("on");     sendState(); }
+void handleOff()    { runCommand("off");    sendState(); }
+void handleToggle() { runCommand("toggle"); sendState(); }
+void handleSync()   { runCommand("sync");   sendState(); }
 
 void handlePress() {
-  // Durumu değiştirmeden tek basış (ör. ?hold=1500 ile uzun basma)
-  int hold = server.hasArg("hold") ? server.arg("hold").toInt() : -1;
-  queuePress(hold);
-  sendState();
-}
-
-void handleSync() {
-  // Fiziksel cihaz yazılımdaki durumla uyuşmazsa: basmadan durumu ters çevir
-  switchState = !switchState;
-  saveState();
+  if (server.hasArg("hold")) runCommand("press:" + server.arg("hold"));
+  else runCommand("press");
   sendState();
 }
 
@@ -251,6 +282,7 @@ void handleConfig() {
   if (server.hasArg("move"))  cfg.moveMs     = constrain(server.arg("move").toInt(), 100, 2000);
   saveConfig();
   if (phase == IDLE) { servoWrite(cfg.restAngle); delay(cfg.moveMs); servoRelease(); }
+  publishState();
   sendState();
 }
 
@@ -304,6 +336,57 @@ void setupWiFi() {
   if (MDNS.begin("buttonbot")) MDNS.addService("http", "tcp", 80);
 }
 
+// ---------- MQTT ----------
+#if defined(USE_MQTT)
+void onMqttMessage(char* topic, byte* payload, unsigned int len) {
+  String msg;
+  for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
+  Serial.printf("MQTT komut: %s\n", msg.c_str());
+  if (!runCommand(msg)) Serial.println("Bilinmeyen komut");
+}
+
+String chipIdHex() {
+#if defined(ESP8266)
+  return String(ESP.getChipId(), HEX);
+#else
+  return String((uint32_t)ESP.getEfuseMac(), HEX);
+#endif
+}
+
+void mqttConnect() {
+  static unsigned long lastTry = 0;
+  if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return;
+  if (lastTry != 0 && millis() - lastTry < 10000) return;
+  lastTry = millis();
+
+  String clientId = String("buttonbot-") + DEVICE_ID + "-" + chipIdHex();
+  Serial.print("MQTT'ye bağlanılıyor... ");
+  // Son vasiyet: bağlantı koparsa sunucu "0" yayınlar
+  if (mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASS, TOPIC_ONLINE.c_str(), 1, true, "0")) {
+    Serial.println("bağlandı");
+    mqtt.subscribe(TOPIC_CMD.c_str(), 1);
+    mqtt.publish(TOPIC_ONLINE.c_str(), "1", true);
+    publishState();
+  } else {
+    Serial.printf("başarısız, kod %d (10 sn sonra tekrar)\n", mqtt.state());
+  }
+}
+
+void setupMqtt() {
+  tlsClient.setInsecure();   // Sertifika doğrulaması yok; trafik yine de şifreli
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setCallback(onMqttMessage);
+  mqtt.setBufferSize(512);
+  mqtt.setKeepAlive(30);
+}
+#endif
+
+void publishState() {
+#if defined(USE_MQTT)
+  if (mqtt.connected()) mqtt.publish(TOPIC_STATE.c_str(), stateJson().c_str(), true);
+#endif
+}
+
 // ---------- Ana akış ----------
 void setup() {
   Serial.begin(115200);
@@ -324,6 +407,9 @@ void setup() {
   setupWiFi();
   setupRoutes();
   server.begin();
+#if defined(USE_MQTT)
+  setupMqtt();
+#endif
 }
 
 void loop() {
@@ -332,6 +418,16 @@ void loop() {
 #if defined(ESP8266)
   MDNS.update();
 #endif
+
+#if defined(USE_MQTT)
+  mqttConnect();
+  mqtt.loop();
+#endif
+
+  // Basma bitince (busy -> false) durumu yayınla
+  static bool lastBusy = false;
+  bool busy = (phase != IDLE || pendingPresses > 0);
+  if (busy != lastBusy) { lastBusy = busy; publishState(); }
 
   // STA modunda bağlantı koparsa yeniden dene
   static unsigned long lastCheck = 0;

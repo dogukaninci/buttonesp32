@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>ButtonBot</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,sans-serif;background:#111;color:#eee;margin:0 auto;padding:20px;max-width:420px}
+  h1{font-size:22px;margin:0 0 4px}
+  .conn{font-size:13px;color:#888;margin-bottom:16px}
+  .conn .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;margin-right:6px}
+  .conn.ok .dot{background:#4ade80}.conn.err .dot{background:#f87171}
+  .state{font-size:18px;padding:14px;border-radius:12px;background:#222;margin-bottom:16px;text-align:center}
+  .on{color:#4ade80}.off{color:#f87171}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{font-size:17px;padding:16px;border:0;border-radius:12px;cursor:pointer;color:#fff;width:100%}
+  button:disabled{opacity:.4;cursor:default}
+  .b-on{background:#16a34a}.b-off{background:#dc2626}.b-tg{background:#2563eb}.b-pr{background:#525252}
+  details{margin-top:20px;background:#1b1b1b;border-radius:12px;padding:12px}
+  summary{cursor:pointer}
+  label{display:block;margin:12px 0 4px;font-size:13px;color:#aaa}
+  input{width:100%;padding:10px;border-radius:8px;border:1px solid #444;background:#222;color:#eee;font-size:15px}
+  .small{font-size:12px;color:#888;margin-top:10px;line-height:1.5}
+</style>
+</head>
+<body>
+<h1>ButtonBot</h1>
+<div class="conn" id="conn"><span class="dot"></span><span id="connText">Bağlanmadı</span></div>
+
+<div class="state" id="st">Durum: —</div>
+<div class="grid">
+  <button class="b-on"  data-cmd="on">AÇ</button>
+  <button class="b-off" data-cmd="off">KAPAT</button>
+  <button class="b-tg"  data-cmd="toggle">TOGGLE</button>
+  <button class="b-pr"  data-cmd="press">SADECE BAS</button>
+</div>
+
+<details id="settings">
+  <summary>Bağlantı ayarları</summary>
+  <label for="host">MQTT sunucusu (HiveMQ Cloud cluster URL)</label>
+  <input id="host" placeholder="xxxxxxxx.s1.eu.hivemq.cloud" autocomplete="off">
+  <label for="user">Kullanıcı adı</label>
+  <input id="user" autocomplete="username">
+  <label for="pass">Şifre</label>
+  <input id="pass" type="password" autocomplete="current-password">
+  <label for="dev">Cihaz kimliği (secrets.h'deki DEVICE_ID)</label>
+  <input id="dev" placeholder="evim" autocomplete="off">
+  <br><br>
+  <button class="b-tg" id="saveBtn">Kaydet ve bağlan</button>
+  <br><br>
+  <button class="b-pr" data-cmd="sync">Durumu düzelt (basmadan ters çevir)</button>
+  <div class="small">Bilgiler sadece bu tarayıcıda saklanır, hiçbir yere gönderilmez.
+  Bağlantı TLS ile şifrelidir (wss, port 8884).</div>
+</details>
+
+<div class="small" id="info"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'buttonbot-settings';
+let client = null, base = '', online = false;
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+}
+function save(s) {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+}
+
+function setConn(cls, text) {
+  $('conn').className = 'conn ' + cls;
+  $('connText').textContent = text;
+}
+
+function setButtons(enabled) {
+  document.querySelectorAll('[data-cmd]').forEach(b => b.disabled = !enabled);
+}
+
+function render(j) {
+  $('st').innerHTML = 'Durum: <b class="' + j.state + '">' + (j.state === 'on' ? 'AÇIK' : 'KAPALI') + '</b>' +
+                      (j.busy ? ' (çalışıyor…)' : '');
+  $('info').textContent = 'Cihaz IP ' + j.ip + ' · WiFi ' + j.rssi + ' dBm';
+}
+
+function connect() {
+  const s = load();
+  if (!s.host || !s.user || !s.pass || !s.dev) {
+    setConn('err', 'Bağlantı ayarlarını gir');
+    $('settings').open = true;
+    setButtons(false);
+    return;
+  }
+  if (client) { client.end(true); client = null; }
+  base = 'buttonbot/' + s.dev;
+  setConn('', 'Bağlanıyor…');
+  setButtons(false);
+
+  client = mqtt.connect('wss://' + s.host + ':8884/mqtt', {
+    username: s.user,
+    password: s.pass,
+    clientId: 'buttonbot-web-' + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000,
+    connectTimeout: 10000,
+    clean: true
+  });
+
+  client.on('connect', () => {
+    client.subscribe([base + '/state', base + '/online'], { qos: 1 });
+    setConn(online ? 'ok' : '', online ? 'Cihaz çevrimiçi' : 'Sunucuya bağlandı, cihaz bekleniyor…');
+    setButtons(true);
+  });
+  client.on('message', (topic, payload) => {
+    const msg = payload.toString();
+    if (topic === base + '/online') {
+      online = msg === '1';
+      setConn(online ? 'ok' : 'err', online ? 'Cihaz çevrimiçi' : 'Cihaz çevrimdışı');
+    } else if (topic === base + '/state') {
+      try { render(JSON.parse(msg)); } catch (e) {}
+    }
+  });
+  client.on('reconnect', () => setConn('', 'Yeniden bağlanıyor…'));
+  client.on('offline', () => { setConn('err', 'Bağlantı yok'); setButtons(false); });
+  client.on('error', err => {
+    setConn('err', 'Hata: ' + (err && err.message ? err.message : err));
+    if (err && /auth|Not authorized|Bad user/i.test(err.message || '')) { client.end(true); $('settings').open = true; }
+  });
+}
+
+document.querySelectorAll('[data-cmd]').forEach(b => {
+  b.addEventListener('click', () => {
+    if (client && client.connected) client.publish(base + '/cmd', b.dataset.cmd, { qos: 1 });
+  });
+});
+
+$('saveBtn').addEventListener('click', () => {
+  save({ host: $('host').value.trim().replace(/^.*:\/\//, '').replace(/[:/].*$/, ''),
+         user: $('user').value.trim(), pass: $('pass').value, dev: $('dev').value.trim() });
+  $('settings').open = false;
+  connect();
+});
+
+const s = load();
+$('host').value = s.host || ''; $('user').value = s.user || '';
+$('pass').value = s.pass || ''; $('dev').value = s.dev || '';
+connect();
+</script>
+</body>
+</html>

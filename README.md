@@ -21,6 +21,7 @@ USB adaptör en az 500 mA olmalı.
    `https://arduino.esp8266.com/stable/package_esp8266com_index.json` ekle, Boards Manager'dan **esp8266** kur,
    kart olarak **NodeMCU 1.0 (ESP-12E Module)** seç. Ek kütüphane gerekmez.
 2. **ESP32:** Boards Manager'dan **esp32 by Espressif** kur, Library Manager'dan **ESP32Servo** kur.
+   Ev dışından kontrol kullanacaksan iki kart için de **PubSubClient** kütüphanesini kur (aşağıya bak).
 3. `ButtonBot/secrets.example.h` dosyasını aynı klasörde `secrets.h` olarak kopyala, WiFi bilgilerini yaz.
 4. `ButtonBot/ButtonBot.ino`.yu aç, yükle, Serial Monitor'ü 115200 baud ile aç.
 5. Tarayıcıda `http://buttonbot.local` (veya seri monitörde yazan IP).
@@ -49,3 +50,34 @@ butona tam basan değeri bul ve **Kaydet**'e bas. Ayarlar kalıcıdır (EEPROM).
 
 Not: Cihazın gerçek açık/kapalı durumu okunmuyor; ButtonBot sadece basar. Durum yazılımda tutulur.
 Biri butona elle basarsa "Durumu düzelt" ile senkronla.
+
+## Ev dışından kontrol (MQTT + GitHub Pages)
+
+Kart, bulut bir MQTT sunucusuna bağlanır. `docs/index.html` sayfası (GitHub Pages) da aynı sunucuya
+tarayıcıdan bağlanıp komut gönderir. Böylece mobil veriyle de çalışır. Şifreler repoya girmez:
+kartta `secrets.h`, telefonda tarayıcının kendi hafızası.
+
+1. **HiveMQ Cloud** (ücretsiz Serverless plan) hesabı aç, bir cluster oluştur.
+   - *Overview*: Cluster URL'ini kopyala (ör. `abc123.s1.eu.hivemq.cloud`).
+   - *Access Management*: bir kullanıcı adı + şifre oluştur, yetkisi "Publish and Subscribe" olsun.
+2. Arduino IDE → Library Manager → **PubSubClient** (Nick O'Leary) kur.
+3. `secrets.h` içine ekle:
+   ```cpp
+   #define MQTT_HOST "abc123.s1.eu.hivemq.cloud"
+   #define MQTT_PORT 8883
+   #define MQTT_USER "kullanici"
+   #define MQTT_PASS "sifre"
+   #define DEVICE_ID "evim"
+   ```
+   Yükle. Serial Monitor'de `MQTT'ye bağlanılıyor... bağlandı` görmelisin.
+4. GitHub'da repo → **Settings → Pages** → *Build and deployment*: Source **Deploy from a branch**,
+   Branch **main**, klasör **/docs** → Save. Bir iki dakika sonra sayfa
+   `https://dogukaninci.github.io/buttonesp32/` adresinde açılır.
+   (Ücretsiz hesapta Pages için repo public olmalı. Repoda şifre yok, public yapmak güvenli.)
+5. Sayfada **Bağlantı ayarları**'nı aç: cluster URL, kullanıcı, şifre ve `DEVICE_ID`'yi gir → **Kaydet ve bağlan**.
+   "Cihaz çevrimiçi" yazınca butonlar çalışır. Telefonda **Ana ekrana ekle** ile uygulama gibi kullanabilirsin.
+
+MQTT konuları: `buttonbot/<DEVICE_ID>/cmd` (on, off, toggle, press, press:1500, sync),
+`buttonbot/<DEVICE_ID>/state` (retained JSON), `buttonbot/<DEVICE_ID>/online` (retained 1/0).
+
+Kalibrasyon ayarları güvenlik için sadece yerel arayüzden (`http://<kartın IP'si>`) yapılır.
