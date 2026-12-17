@@ -41,12 +41,12 @@
 <details id="settings">
   <summary>Bağlantı ayarları</summary>
   <label for="host">MQTT sunucusu (adres)</label>
-  <input id="host" placeholder="xxxxxxxx.ala.eu-central-1.emqxsl.com" autocomplete="off">
-  <label for="port">WebSocket TLS portu (EMQX Serverless: 8084)</label>
+  <input id="host" placeholder="broker.hivemq.com" autocomplete="off">
+  <label for="port">WebSocket TLS portu (broker.hivemq.com: 8884, EMQX: 8084)</label>
   <input id="port" type="number" placeholder="8084" autocomplete="off">
-  <label for="user">Kullanıcı adı</label>
+  <label for="user">Kullanıcı adı (public broker için boş bırak)</label>
   <input id="user" autocomplete="username">
-  <label for="pass">Şifre</label>
+  <label for="pass">Şifre (public broker için boş bırak)</label>
   <input id="pass" type="password" autocomplete="current-password">
   <label for="dev">Cihaz kimliği (secrets.h'deki DEVICE_ID)</label>
   <input id="dev" placeholder="evim" autocomplete="off">
@@ -89,7 +89,7 @@ function render(j) {
 
 function connect() {
   const s = load();
-  if (!s.host || !s.port || !s.user || !s.pass || !s.dev) {
+  if (!s.host || !s.port || !s.dev) {
     setConn('err', 'Bağlantı ayarlarını gir');
     $('settings').open = true;
     setButtons(false);
@@ -101,8 +101,8 @@ function connect() {
   setButtons(false);
 
   client = mqtt.connect('wss://' + s.host + ':' + s.port + '/mqtt', {
-    username: s.user,
-    password: s.pass,
+    username: s.user || undefined,
+    password: s.pass || undefined,
     clientId: 'buttonbot-web-' + Math.random().toString(16).slice(2, 10),
     reconnectPeriod: 3000,
     connectTimeout: 10000,
@@ -139,14 +139,14 @@ document.querySelectorAll('[data-cmd]').forEach(b => {
 
 $('saveBtn').addEventListener('click', () => {
   save({ host: $('host').value.trim().replace(/^.*:\/\//, '').replace(/[:/].*$/, ''),
-         port: parseInt($('port').value, 10) || 8084,
+         port: parseInt($('port').value, 10) || 8884,
          user: $('user').value.trim(), pass: $('pass').value, dev: $('dev').value.trim() });
   $('settings').open = false;
   connect();
 });
 
 const s = load();
-$('host').value = s.host || ''; $('port').value = s.port || 8084; $('user').value = s.user || '';
+$('host').value = s.host || 'broker.hivemq.com'; $('port').value = s.port || 8884; $('user').value = s.user || '';
 $('pass').value = s.pass || ''; $('dev').value = s.dev || '';
 connect();
 </script>

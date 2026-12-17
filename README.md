@@ -53,32 +53,31 @@ Biri butona elle basarsa "Durumu düzelt" ile senkronla.
 
 ## Ev dışından kontrol (MQTT + GitHub Pages)
 
-Kart, bulut bir MQTT sunucusuna bağlanır. `docs/index.html` sayfası (GitHub Pages) da aynı sunucuya
-tarayıcıdan bağlanıp komut gönderir. Böylece mobil veriyle de çalışır. Şifreler repoya girmez:
-kartta `secrets.h`, telefonda tarayıcının kendi hafızası.
+Kart bir MQTT sunucusuna bağlanır, `docs/index.html` sayfası (GitHub Pages) da aynı sunucuya
+tarayıcıdan bağlanıp komut gönderir. Mobil veriyle de çalışır.
 
-1. **EMQX Cloud Serverless** (ücretsiz, kredi kartı gerekmez): emqx.com → Cloud → Serverless → **Start for free**.
-   - Deployment oluştur (bölge: Frankfurt). *Overview*: adresi kopyala (ör. `xxxx.ala.eu-central-1.emqxsl.com`).
-     Portlar: **8883** (kart, mqtts), **8084** (web sayfası, wss).
-   - *Access Control → Authentication*: bir kullanıcı adı + şifre ekle.
-2. Arduino IDE → Library Manager → **PubSubClient** (Nick O'Leary) kur.
-3. `secrets.h` içine ekle:
+**Varsayılan: HiveMQ public broker (`broker.hivemq.com`).** Hesap ve şifre gerekmez.
+Paylaşımlı bir sunucudur: konu adını bilen herkes komut gönderebilir, ara sıra yoğunluktan bağlantı reddedebilir.
+Bu yüzden `DEVICE_ID` uzun ve rastgele olsun, kimseyle paylaşma.
+
+1. Arduino IDE → Library Manager → **PubSubClient** (Nick O'Leary) kur.
+2. `secrets.h` içine ekle (MQTT_USER / MQTT_PASS yazma):
    ```cpp
-   #define MQTT_HOST "xxxx.ala.eu-central-1.emqxsl.com"
+   #define MQTT_HOST "broker.hivemq.com"
    #define MQTT_PORT 8883
-   #define MQTT_USER "kullanici"
-   #define MQTT_PASS "sifre"
-   #define DEVICE_ID "evim"
+   #define DEVICE_ID "uzun-rastgele-bir-kimlik"
    ```
    Yükle. Serial Monitor'de `MQTT'ye bağlanılıyor... bağlandı` görmelisin.
-4. GitHub'da repo → **Settings → Pages** → *Build and deployment*: Source **Deploy from a branch**,
-   Branch **main**, klasör **/docs** → Save. Bir iki dakika sonra sayfa
-   `https://dogukaninci.github.io/buttonesp32/` adresinde açılır.
-   (Ücretsiz hesapta Pages için repo public olmalı. Repoda şifre yok, public yapmak güvenli.)
-5. Sayfada **Bağlantı ayarları**'nı aç: adres, port (EMQX 8084), kullanıcı, şifre ve `DEVICE_ID`'yi gir → **Kaydet ve bağlan**.
-   "Cihaz çevrimiçi" yazınca butonlar çalışır. Telefonda **Ana ekrana ekle** ile uygulama gibi kullanabilirsin.
+3. GitHub'da repo → **Settings → Pages** → Source **Deploy from a branch**, Branch **main**, klasör **/docs** → Save.
+   Sayfa `https://dogukaninci.github.io/buttonesp32/` adresinde açılır.
+   (Ücretsiz hesapta Pages için repo public olmalı. Repoda şifre veya DEVICE_ID yok.)
+4. Sayfada **Bağlantı ayarları**: sunucu `broker.hivemq.com`, port `8884`, kullanıcı ve şifre boş,
+   cihaz kimliği = `DEVICE_ID` → **Kaydet ve bağlan**. "Cihaz çevrimiçi" yazınca butonlar çalışır.
+
+**Şifreli alternatif: EMQX Cloud Serverless** (ücretsiz). `secrets.h`'ye adresi, `MQTT_PORT 8883`,
+`MQTT_USER`, `MQTT_PASS` yaz; sayfada port `8084` ve kullanıcı/şifreyi gir.
 
 MQTT konuları: `buttonbot/<DEVICE_ID>/cmd` (on, off, toggle, press, press:1500, sync),
 `buttonbot/<DEVICE_ID>/state` (retained JSON), `buttonbot/<DEVICE_ID>/online` (retained 1/0).
 
-Kalibrasyon ayarları güvenlik için sadece yerel arayüzden (`http://<kartın IP'si>`) yapılır.
+Kalibrasyon ayarları sadece yerel arayüzden (`http://<kartın IP'si>`) yapılır.
